@@ -73,5 +73,43 @@ export default {
   async getStats() {
     const response = await instance.get('/stats')
     return response.data
+  },
+
+  async throwBackBottle(bottleId: number, message?: string) {
+    const response = await instance.post('/throw_back', {
+      bottle_id: bottleId,
+      message: message || ''
+    })
+    return response.data
+  },
+
+  async startConversation(bottleId: number, message?: string) {
+    const response = await instance.post('/start_conversation', {
+      bottle_id: bottleId,
+      message: message || ''
+    })
+    return response.data
+  },
+
+  async getConversations() {
+    const response = await instance.get('/conversations')
+    return response.data
+  },
+
+  async getConversationDetail(conversationId: number) {
+    const response = await instance.get(`/conversations/${conversationId}`)
+    return response.data
+  },
+
+  async sendMessage(conversationId: number, content: string) {
+    const response = await instance.post(`/conversations/${conversationId}/send`, {
+      content
+    })
+    return response.data
+  },
+
+  async deleteConversation(conversationId: number) {
+    const response = await instance.post(`/conversations/${conversationId}/delete`)
+    return response.data
   }
 }
