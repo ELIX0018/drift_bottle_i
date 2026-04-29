@@ -61,7 +61,6 @@ class Bottle(db.Model):
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     picked_at = db.Column(db.DateTime, nullable=True)
     picked_by = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=True)
-    conversation_id = db.Column(db.Integer, db.ForeignKey('conversation.id'), nullable=True)
 
 
 class BottleMessage(db.Model):
@@ -82,7 +81,7 @@ class Conversation(db.Model):
     is_deleted_by_receiver = db.Column(db.Boolean, default=False)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
-    bottle = db.relationship('Bottle', backref='conversation', uselist=False)
+    bottle = db.relationship('Bottle', foreign_keys=[bottle_id])
     messages = db.relationship('Message', backref='conversation', lazy='dynamic', order_by='Message.created_at')
 
 
@@ -318,17 +317,16 @@ def start_conversation():
     if bottle.is_available:
         return jsonify({'message': '该漂流瓶已被扔回'}), 400
     
-    if bottle.conversation_id:
-        existing_conv = Conversation.query.get(bottle.conversation_id)
-        if existing_conv and (
-            (existing_conv.sender_id == user_id and not existing_conv.is_deleted_by_sender) or
-            (existing_conv.receiver_id == user_id and not existing_conv.is_deleted_by_receiver)
-        ):
-            return jsonify({
-                'message': '对话已存在',
-                'conversation_id': existing_conv.id,
-                'success': True
-            }), 200
+    existing_conv = Conversation.query.filter_by(bottle_id=bottle_id).first()
+    if existing_conv and (
+        (existing_conv.sender_id == user_id and not existing_conv.is_deleted_by_sender) or
+        (existing_conv.receiver_id == user_id and not existing_conv.is_deleted_by_receiver)
+    ):
+        return jsonify({
+            'message': '对话已存在',
+            'conversation_id': existing_conv.id,
+            'success': True
+        }), 200
     
     conversation = Conversation(
         bottle_id=bottle_id,
@@ -337,8 +335,6 @@ def start_conversation():
     )
     db.session.add(conversation)
     db.session.flush()
-    
-    bottle.conversation_id = conversation.id
     
     if initial_message:
         message = Message(
