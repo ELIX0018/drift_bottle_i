@@ -170,8 +170,6 @@ def fish_bottle():
             }), 200
 
     if random.random() < 0.5:
-        user.last_fish_time = datetime.utcnow()
-        db.session.commit()
         return jsonify({'message': '很遗憾，打捞失败了，再试一次吧！', 'success': False}), 200
 
     available_bottles = Bottle.query.filter_by(
@@ -179,8 +177,6 @@ def fish_bottle():
     ).filter(Bottle.user_id != user_id).all()
 
     if not available_bottles:
-        user.last_fish_time = datetime.utcnow()
-        db.session.commit()
         return jsonify({'message': '海里暂时没有漂流瓶，再等等吧！', 'success': False}), 200
 
     bottle = random.choice(available_bottles)
@@ -194,11 +190,11 @@ def fish_bottle():
         'picked_by': user_id
     })
     
-    user.last_fish_time = datetime.utcnow()
-    db.session.commit()
-    
     if rows_updated == 0:
         return jsonify({'message': '瓶子被别人抢先捞走了，再试一次吧！', 'success': False}), 200
+    
+    user.last_fish_time = datetime.utcnow()
+    db.session.commit()
 
     updated_bottle = Bottle.query.get(bottle.id)
     

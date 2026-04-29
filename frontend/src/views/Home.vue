@@ -449,6 +449,7 @@ async function handleFish() {
     if (result.success) {
       fishResult.value = result
       fishSuccess.value = true
+      startCooldown(60)
     } else {
       if (result.retry_after) {
         startCooldown(result.retry_after)
@@ -553,6 +554,9 @@ async function handleSendMessage() {
       currentConversation.value.messages.push(result.msg)
       await nextTick()
       scrollToBottom()
+      if (activeTab.value === 'conversations') {
+        loadConversations()
+      }
     }
   } catch (err: any) {
     console.error('发送消息失败:', err)
@@ -821,6 +825,10 @@ async function executeDeleteConversation() {
   max-height: 120px !important;
   font-size: 14px !important;
   resize: none;
+  flex: 1;
+  border-radius: 22px !important;
+  padding: 12px 16px !important;
+  line-height: 1.4 !important;
 }
 
 .char-count {
@@ -907,7 +915,10 @@ async function executeDeleteConversation() {
 }
 
 .btn-send {
-  padding: 10px 24px;
+  padding: 12px 24px;
+  border-radius: 22px;
+  min-width: 80px;
+  height: 44px;
 }
 
 .message {
