@@ -1,5 +1,17 @@
 <template>
   <div class="home-container">
+    <div v-if="bulletMessages.length > 0" class="bullet-container">
+      <div
+        v-for="bullet in displayedBullets"
+        :key="bullet.id"
+        class="bullet-item"
+        :style="bullet.style"
+      >
+        <span class="bullet-user">{{ bullet.username }}:</span>
+        <span class="bullet-content">{{ bullet.content }}</span>
+      </div>
+    </div>
+
     <header class="header">
       <div class="header-content">
         <div class="logo">
@@ -21,8 +33,44 @@
           >
             对话 <span v-if="stats.conversations > 0" class="badge">{{ stats.conversations }}</span>
           </button>
+          <button
+            class="tab-btn"
+            @click="goShop"
+          >
+            商店 🛒
+          </button>
         </div>
         <div class="user-info">
+          <div class="user-props">
+            <span class="prop-item">
+              <span class="prop-icon">💰</span>
+              <span class="prop-count">{{ userStore.coins }}</span>
+            </span>
+            <span class="prop-item">
+              <span class="prop-icon">📢</span>
+              <span class="prop-count">{{ userStore.horns }}</span>
+            </span>
+            <span class="prop-item">
+              <span class="prop-icon">📝</span>
+              <span class="prop-count">{{ userStore.notes }}</span>
+            </span>
+          </div>
+          <div class="user-actions">
+            <button
+              v-if="userStore.horns > 0"
+              class="btn btn-small btn-horn"
+              @click="showHornModal = true"
+            >
+              发送弹幕
+            </button>
+            <button
+              v-if="userStore.notes > 0"
+              class="btn btn-small btn-note"
+              @click="showNoteModal = true"
+            >
+              写便签
+            </button>
+          </div>
           <span class="welcome-text">你好，{{ userStore.username }}</span>
           <button class="btn btn-secondary btn-logout" @click="handleLogout">
             退出登录
@@ -54,6 +102,16 @@
               <div class="stat-number">{{ stats.available }}</div>
               <div class="stat-label">海中漂流</div>
             </div>
+          </div>
+        </div>
+
+        <div v-if="rewardNotice" class="reward-notice">
+          <div class="reward-content">
+            <span class="reward-icon">🎁</span>
+            <span class="reward-text">
+              恭喜获得 <strong>{{ rewardNotice.name }}</strong> x{{ rewardNotice.amount }}！
+            </span>
+            <button class="reward-close" @click="rewardNotice = null">&times;</button>
           </div>
         </div>
 
@@ -89,7 +147,7 @@
           <div class="card action-card">
             <div class="action-icon fish-icon">🎣</div>
             <h2 class="action-title">打捞漂流瓶</h2>
-            <p class="action-desc">每次打捞有50%的成功率（每分钟仅能收取一次）</p>
+            <p class="action-desc">每次打捞有50%的成功率（每分钟可打捞3次）</p>
 
             <button
               class="btn btn-primary btn-fish"
@@ -175,6 +233,99 @@
       </div>
     </main>
 
+    <div v-if="showNoteBar" class="note-bar">
+      <div class="note-bar-header">
+        <h3 class="note-bar-title">📝 便签墙</h3>
+        <button class="btn btn-small btn-refresh" @click="loadNotes">
+          🔄 刷新
+        </button>
+      </div>
+      <div class="note-list">
+        <div v-if="notes.length === 0" class="note-empty">
+          暂无便签，使用便签道具写下你的第一条留言吧！
+        </div>
+        <div v-else class="note-scroll">
+          <div
+            v-for="note in notes"
+            :key="note.id"
+            class="note-item"
+          >
+            <div class="note-header">
+              <span class="note-user">{{ note.username }}</span>
+              <span class="note-time">{{ note.created_at }}</span>
+            </div>
+            <div class="note-content">{{ note.content }}</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div v-if="showHornModal" class="modal-overlay" @click.self="showHornModal = false">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h3>📢 发送弹幕</h3>
+          <button class="modal-close" @click="showHornModal = false">&times;</button>
+        </div>
+        <div class="modal-body">
+          <p class="modal-tip">发送弹幕将消耗1个小喇叭，所有在线用户都能看到你的消息</p>
+          <p class="modal-info">当前小喇叭数量: <strong>{{ userStore.horns }}</strong></p>
+          <div class="form-group">
+            <label>弹幕内容（最多100字）：</label>
+            <textarea
+              v-model="hornContent"
+              placeholder="输入你想说的话..."
+              maxlength="100"
+              class="message-input"
+            ></textarea>
+            <div class="char-count">{{ hornContent.length }}/100</div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button class="btn btn-secondary" @click="showHornModal = false">取消</button>
+          <button
+            class="btn btn-primary"
+            :disabled="!hornContent.trim() || sendingHorn"
+            @click="handleSendHorn"
+          >
+            {{ sendingHorn ? '发送中...' : '发送弹幕' }}
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div v-if="showNoteModal" class="modal-overlay" @click.self="showNoteModal = false">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h3>📝 写便签</h3>
+          <button class="modal-close" @click="showNoteModal = false">&times;</button>
+        </div>
+        <div class="modal-body">
+          <p class="modal-tip">写便签将消耗1个便签道具，所有人都能在便签墙看到你的留言</p>
+          <p class="modal-info">当前便签数量: <strong>{{ userStore.notes }}</strong></p>
+          <div class="form-group">
+            <label>便签内容（最多200字）：</label>
+            <textarea
+              v-model="noteContent"
+              placeholder="写下你想说的话..."
+              maxlength="200"
+              class="message-input"
+            ></textarea>
+            <div class="char-count">{{ noteContent.length }}/200</div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button class="btn btn-secondary" @click="showNoteModal = false">取消</button>
+          <button
+            class="btn btn-primary"
+            :disabled="!noteContent.trim() || sendingNote"
+            @click="handleSendNote"
+          >
+            {{ sendingNote ? '发送中...' : '发布便签' }}
+          </button>
+        </div>
+      </div>
+    </div>
+
     <div v-if="showReplyModal" class="modal-overlay" @click.self="showReplyModal = false">
       <div class="modal-content modal-large">
         <div class="modal-header">
@@ -184,7 +335,7 @@
         <div class="modal-body">
           <div class="bottle-preview">
             <div class="preview-label">漂流瓶内容：</div>
-            <div class="preview-content">{{ fishResult.bottle.content }}</div>
+            <div class="preview-content">{{ fishResult?.bottle?.content }}</div>
           </div>
           <div class="form-group">
             <label>发送第一条消息：</label>
@@ -218,7 +369,7 @@
         <div class="modal-body">
           <div class="bottle-preview">
             <div class="preview-label">当前内容：</div>
-            <div class="preview-content">{{ fishResult.bottle.content }}</div>
+            <div class="preview-content">{{ fishResult?.bottle?.content }}</div>
           </div>
           <div class="form-group">
             <label>添加你的留言（可选）：</label>
@@ -319,7 +470,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, nextTick, watch } from 'vue'
+import { ref, onMounted, onUnmounted, nextTick, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useUserStore } from '@/stores/user'
 import api from '@/api'
@@ -333,6 +484,8 @@ const throwing = ref(false)
 const fishing = ref(false)
 const fishCooldown = ref(0)
 let cooldownTimer: number | null = null
+let bulletPollTimer: number | null = null
+let notePollTimer: number | null = null
 
 const throwMessage = ref('')
 const throwSuccess = ref(false)
@@ -352,20 +505,38 @@ const showReplyModal = ref(false)
 const showThrowbackModal = ref(false)
 const showChatModal = ref(false)
 const showDeleteConfirm = ref(false)
+const showHornModal = ref(false)
+const showNoteModal = ref(false)
+const showNoteBar = ref(true)
 
 const replyMessage = ref('')
 const throwbackMessage = ref('')
 const chatMessage = ref('')
+const hornContent = ref('')
+const noteContent = ref('')
 
 const startingConversation = ref(false)
 const throwingBack = ref(false)
 const sendingMessage = ref(false)
+const sendingHorn = ref(false)
+const sendingNote = ref(false)
 
 const conversations = ref<any[]>([])
 const currentConversation = ref<any>(null)
 const pendingDeleteConversationId = ref<number | null>(null)
 
 const chatBody = ref<HTMLElement | null>(null)
+
+const bulletMessages = ref<any[]>([])
+const displayedBullets = ref<any[]>([])
+let maxBulletId = 0
+let bulletIndex = 0
+
+const notes = ref<any[]>([])
+const notesPage = ref(1)
+const notesTotal = ref(0)
+
+const rewardNotice = ref<any>(null)
 
 watch(showChatModal, async (newVal) => {
   if (newVal) {
@@ -376,6 +547,29 @@ watch(showChatModal, async (newVal) => {
 
 onMounted(() => {
   loadStats()
+  userStore.loadUserInfo()
+  loadBullets()
+  loadNotes()
+  
+  bulletPollTimer = window.setInterval(() => {
+    loadBullets()
+  }, 5000)
+  
+  notePollTimer = window.setInterval(() => {
+    loadNotes()
+  }, 30000)
+})
+
+onUnmounted(() => {
+  if (cooldownTimer) {
+    clearInterval(cooldownTimer)
+  }
+  if (bulletPollTimer) {
+    clearInterval(bulletPollTimer)
+  }
+  if (notePollTimer) {
+    clearInterval(notePollTimer)
+  }
 })
 
 function scrollToBottom() {
@@ -408,6 +602,62 @@ async function loadStats() {
   } catch (err) {
     console.error('加载统计失败:', err)
   }
+}
+
+async function loadBullets() {
+  try {
+    const result = await api.getRecentHorns(maxBulletId)
+    if (result.success && result.bullets.length > 0) {
+      const newBullets = result.bullets
+      bulletMessages.value = [...newBullets, ...bulletMessages.value].slice(0, 50)
+      if (newBullets.length > 0) {
+        maxBulletId = Math.max(maxBulletId, ...newBullets.map((b: any) => b.id))
+      }
+      animateBullets()
+    }
+  } catch (err) {
+    console.error('加载弹幕失败:', err)
+  }
+}
+
+function animateBullets() {
+  if (bulletMessages.value.length === 0) return
+  
+  const displayCount = Math.min(3, bulletMessages.value.length)
+  const newDisplayed: any[] = []
+  
+  for (let i = 0; i < displayCount; i++) {
+    const idx = (bulletIndex + i) % bulletMessages.value.length
+    const bullet = bulletMessages.value[idx]
+    if (bullet) {
+      newDisplayed.push({
+        ...bullet,
+        style: {
+          top: `${i * 32}px`,
+          animationDelay: `${i * 0.3}s`
+        }
+      })
+    }
+  }
+  
+  displayedBullets.value = newDisplayed
+  bulletIndex = (bulletIndex + 1) % bulletMessages.value.length
+}
+
+async function loadNotes() {
+  try {
+    const result = await api.getNotes(1, 20)
+    if (result.success) {
+      notes.value = result.notes
+      notesTotal.value = result.total
+    }
+  } catch (err) {
+    console.error('加载便签失败:', err)
+  }
+}
+
+function goShop() {
+  router.push({ name: 'shop' })
 }
 
 function handleLogout() {
@@ -443,13 +693,13 @@ async function handleFish() {
   fishResult.value = null
   fishMessage.value = ''
   fishSuccess.value = false
+  rewardNotice.value = null
 
   try {
     const result = await api.fishBottle()
     if (result.success) {
       fishResult.value = result
       fishSuccess.value = true
-      startCooldown(60)
     } else {
       if (result.retry_after) {
         startCooldown(result.retry_after)
@@ -460,12 +710,63 @@ async function handleFish() {
       }
       fishSuccess.value = false
     }
+    
+    if (result.reward) {
+      rewardNotice.value = result.reward
+      userStore.loadUserInfo()
+      setTimeout(() => {
+        rewardNotice.value = null
+      }, 5000)
+    }
+    
     loadStats()
   } catch (err: any) {
     fishMessage.value = err.response?.data?.message || '打捞失败，请重试'
     fishSuccess.value = false
   } finally {
     fishing.value = false
+  }
+}
+
+async function handleSendHorn() {
+  if (!hornContent.value.trim() || userStore.horns <= 0) return
+
+  sendingHorn.value = true
+  try {
+    const result = await api.sendHorn(hornContent.value.trim())
+    if (result.success) {
+      showHornModal.value = false
+      hornContent.value = ''
+      userStore.horns--
+      alert('弹幕发送成功！')
+      loadBullets()
+    }
+  } catch (err: any) {
+    console.error('发送弹幕失败:', err)
+    alert(err.response?.data?.message || '发送失败，请重试')
+  } finally {
+    sendingHorn.value = false
+  }
+}
+
+async function handleSendNote() {
+  if (!noteContent.value.trim() || userStore.notes <= 0) return
+
+  sendingNote.value = true
+  try {
+    const result = await api.sendNote(noteContent.value.trim())
+    if (result.success) {
+      showNoteModal.value = false
+      noteContent.value = ''
+      userStore.notes--
+      alert('便签发布成功！')
+      loadNotes()
+    }
+  } catch (err: any) {
+    console.error('发送便签失败:', err)
+    alert(err.response?.data?.message || '发送失败，请重试')
+  } finally {
+    sendingNote.value = false
   }
 }
 
@@ -610,6 +911,43 @@ async function executeDeleteConversation() {
   flex-direction: column;
 }
 
+.bullet-container {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 100px;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 200;
+}
+
+.bullet-item {
+  position: absolute;
+  white-space: nowrap;
+  font-size: 14px;
+  padding: 6px 16px;
+  background: rgba(0, 0, 0, 0.7);
+  color: white;
+  border-radius: 20px;
+  animation: bulletMove 15s linear forwards;
+}
+
+.bullet-user {
+  color: #ffd700;
+  margin-right: 6px;
+  font-weight: 500;
+}
+
+@keyframes bulletMove {
+  0% {
+    transform: translateX(100vw);
+  }
+  100% {
+    transform: translateX(-100%);
+  }
+}
+
 .header {
   background: rgba(255, 255, 255, 0.95);
   backdrop-filter: blur(10px);
@@ -686,11 +1024,56 @@ async function executeDeleteConversation() {
 .user-info {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 12px;
+}
+
+.user-props {
+  display: flex;
+  gap: 8px;
+  padding: 6px 12px;
+  background: linear-gradient(135deg, #ffecd2 0%, #fcb69f 100%);
+  border-radius: 20px;
+}
+
+.prop-item {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+}
+
+.prop-icon {
+  font-size: 14px;
+}
+
+.prop-count {
+  font-weight: 600;
+  color: #8b4513;
+}
+
+.user-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.btn-small {
+  padding: 6px 12px;
+  font-size: 12px;
+}
+
+.btn-horn {
+  background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+  color: white;
+}
+
+.btn-note {
+  background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);
+  color: white;
 }
 
 .welcome-text {
   color: #666;
+  font-size: 14px;
 }
 
 .btn-logout {
@@ -743,6 +1126,52 @@ async function executeDeleteConversation() {
   font-size: 14px;
   color: #666;
   margin-top: 4px;
+}
+
+.reward-notice {
+  position: sticky;
+  top: 70px;
+  z-index: 50;
+  margin-bottom: 20px;
+}
+
+.reward-content {
+  background: linear-gradient(135deg, #ffecd2 0%, #fcb69f 100%);
+  padding: 16px 24px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  box-shadow: 0 4px 12px rgba(252, 182, 159, 0.4);
+}
+
+.reward-icon {
+  font-size: 28px;
+}
+
+.reward-text {
+  font-size: 16px;
+  color: #8b4513;
+}
+
+.reward-text strong {
+  color: #e65100;
+  font-size: 18px;
+}
+
+.reward-close {
+  background: none;
+  border: none;
+  font-size: 20px;
+  color: #8b4513;
+  cursor: pointer;
+  opacity: 0.6;
+  transition: opacity 0.3s;
+}
+
+.reward-close:hover {
+  opacity: 1;
 }
 
 .content-grid {
@@ -839,18 +1268,23 @@ async function executeDeleteConversation() {
 }
 
 .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   padding: 12px 24px;
-  border: none;
   border-radius: 8px;
   font-size: 14px;
   font-weight: 500;
   cursor: pointer;
-  transition: all 0.3s;
+  border: none;
+  transition: all 0.3s ease;
+  text-decoration: none;
 }
 
 .btn:disabled {
   opacity: 0.6;
   cursor: not-allowed;
+  transform: none !important;
 }
 
 .btn-primary {
@@ -1038,6 +1472,86 @@ async function executeDeleteConversation() {
   font-size: 16px;
 }
 
+.note-bar {
+  background: linear-gradient(135deg, #fff9e6 0%, #fff3cd 100%);
+  border-radius: 16px;
+  margin: 0 auto 20px;
+  max-width: 1200px;
+  width: calc(100% - 40px);
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
+}
+
+.note-bar-header {
+  padding: 16px 24px;
+  border-bottom: 1px dashed #ffeaa7;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.note-bar-title {
+  font-size: 18px;
+  font-weight: 600;
+  color: #8b4513;
+  margin: 0;
+}
+
+.btn-refresh {
+  padding: 6px 12px;
+  font-size: 12px;
+}
+
+.note-list {
+  padding: 16px 24px;
+}
+
+.note-empty {
+  color: #8b4513;
+  text-align: center;
+  padding: 20px;
+  opacity: 0.7;
+}
+
+.note-scroll {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 16px;
+  max-height: 200px;
+  overflow-y: auto;
+}
+
+.note-item {
+  background: rgba(255, 255, 255, 0.8);
+  border-radius: 8px;
+  padding: 12px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+}
+
+.note-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.note-user {
+  font-weight: 600;
+  color: #667eea;
+  font-size: 13px;
+}
+
+.note-time {
+  color: #999;
+  font-size: 11px;
+}
+
+.note-content {
+  font-size: 14px;
+  color: #333;
+  line-height: 1.5;
+  word-break: break-word;
+}
+
 .conversations-content {
   min-height: 400px;
 }
@@ -1204,6 +1718,22 @@ async function executeDeleteConversation() {
 .modal-body {
   padding: 24px;
   overflow-y: auto;
+}
+
+.modal-tip {
+  color: #666;
+  font-size: 14px;
+  margin-bottom: 12px;
+}
+
+.modal-info {
+  color: #333;
+  font-size: 14px;
+  margin-bottom: 20px;
+}
+
+.modal-info strong {
+  color: #667eea;
 }
 
 .bottle-preview {
@@ -1419,7 +1949,14 @@ async function executeDeleteConversation() {
 
   .user-info {
     width: 100%;
+    flex-wrap: wrap;
     justify-content: space-between;
+  }
+
+  .user-props {
+    order: 1;
+    width: 100%;
+    justify-content: center;
   }
 
   .modal-content {
@@ -1430,6 +1967,10 @@ async function executeDeleteConversation() {
     height: 100vh;
     max-height: none;
     border-radius: 0;
+  }
+
+  .note-scroll {
+    grid-template-columns: 1fr;
   }
 }
 </style>
