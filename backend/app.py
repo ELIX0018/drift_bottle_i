@@ -24,6 +24,7 @@ db = SQLAlchemy(app)
 jwt = JWTManager(app)
 
 FISH_LIMIT_MINUTES = 1
+FISH_LIMIT_COUNT = 3
 
 @jwt.expired_token_loader
 def expired_token_callback(jwt_header, jwt_payload):
@@ -50,6 +51,10 @@ class User(db.Model):
     password_hash = db.Column(db.String(128), nullable=False)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     last_fish_time = db.Column(db.DateTime, nullable=True)
+    fish_count_in_window = db.Column(db.Integer, default=0)
+    coins = db.Column(db.Integer, default=0)
+    horns = db.Column(db.Integer, default=0)
+    notes = db.Column(db.Integer, default=0)
 
 
 class Bottle(db.Model):
@@ -91,6 +96,23 @@ class Message(db.Model):
     sender_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
     content = db.Column(db.Text, nullable=False)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+
+class BulletMessage(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
+    content = db.Column(db.String(100), nullable=False)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    user = db.relationship('User', backref='bullet_messages')
+
+
+class NoteMessage(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
+    content = db.Column(db.String(200), nullable=False)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    is_active = db.Column(db.Boolean, default=True)
+    user = db.relationship('User', backref='note_messages')
 
 
 @app.route('/api/register', methods=['POST'])
@@ -158,26 +180,82 @@ def fish_bottle():
     user_id = current_user['id']
     
     user = User.query.get(user_id)
+    now = datetime.utcnow()
     
     if user.last_fish_time:
-        time_diff = datetime.utcnow() - user.last_fish_time
+        time_diff = now - user.last_fish_time
         if time_diff < timedelta(minutes=FISH_LIMIT_MINUTES):
-            remaining_seconds = int(FISH_LIMIT_MINUTES * 60 - time_diff.total_seconds())
-            return jsonify({
-                'message': f'打捞过于频繁，请等待 {remaining_seconds} 秒后再试',
-                'success': False,
-                'retry_after': remaining_seconds
-            }), 200
+            if user.fish_count_in_window >= FISH_LIMIT_COUNT:
+                remaining_seconds = int(FISH_LIMIT_MINUTES * 60 - time_diff.total_seconds())
+                return jsonify({
+                    'message': f'打捞过于频繁，请等待 {remaining_seconds} 秒后再试',
+                    'success': False,
+                    'retry_after': remaining_seconds
+                }), 200
+        else:
+            user.fish_count_in_window = 0
+    
+    user.last_fish_time = now
+    user.fish_count_in_window = (user.fish_count_in_window or 0) + 1
+    db.session.commit()
 
     if random.random() < 0.5:
-        return jsonify({'message': '很遗憾，打捞失败了，再试一次吧！', 'success': False}), 200
+        reward = None
+        if random.random() < 0.3:
+            reward_type = random.choices(
+                ['horn', 'note', 'coins'],
+                weights=[0.2, 0.3, 0.5]
+            )[0]
+            
+            if reward_type == 'horn':
+                user.horns = (user.horns or 0) + 1
+                reward = {'type': 'horn', 'amount': 1, 'name': '小喇叭'}
+            elif reward_type == 'note':
+                user.notes = (user.notes or 0) + 1
+                reward = {'type': 'note', 'amount': 1, 'name': '便签'}
+            else:
+                coin_amount = random.randint(5, 10)
+                user.coins = (user.coins or 0) + coin_amount
+                reward = {'type': 'coins', 'amount': coin_amount, 'name': '金币'}
+            
+            db.session.commit()
+        
+        return jsonify({
+            'message': '很遗憾，打捞失败了，再试一次吧！',
+            'success': False,
+            'reward': reward
+        }), 200
 
     available_bottles = Bottle.query.filter_by(
         is_available=True
     ).filter(Bottle.user_id != user_id).all()
 
     if not available_bottles:
-        return jsonify({'message': '海里暂时没有漂流瓶，再等等吧！', 'success': False}), 200
+        reward = None
+        if random.random() < 0.3:
+            reward_type = random.choices(
+                ['horn', 'note', 'coins'],
+                weights=[0.2, 0.3, 0.5]
+            )[0]
+            
+            if reward_type == 'horn':
+                user.horns = (user.horns or 0) + 1
+                reward = {'type': 'horn', 'amount': 1, 'name': '小喇叭'}
+            elif reward_type == 'note':
+                user.notes = (user.notes or 0) + 1
+                reward = {'type': 'note', 'amount': 1, 'name': '便签'}
+            else:
+                coin_amount = random.randint(5, 10)
+                user.coins = (user.coins or 0) + coin_amount
+                reward = {'type': 'coins', 'amount': coin_amount, 'name': '金币'}
+            
+            db.session.commit()
+        
+        return jsonify({
+            'message': '海里暂时没有漂流瓶，再等等吧！',
+            'success': False,
+            'reward': reward
+        }), 200
 
     bottle = random.choice(available_bottles)
     
@@ -186,14 +264,13 @@ def fish_bottle():
         is_available=True
     ).update({
         'is_available': False,
-        'picked_at': datetime.utcnow(),
+        'picked_at': now,
         'picked_by': user_id
     })
     
     if rows_updated == 0:
         return jsonify({'message': '瓶子被别人抢先捞走了，再试一次吧！', 'success': False}), 200
     
-    user.last_fish_time = datetime.utcnow()
     db.session.commit()
 
     updated_bottle = Bottle.query.get(bottle.id)
@@ -208,9 +285,30 @@ def fish_bottle():
             'created_at': msg.created_at.strftime('%Y-%m-%d %H:%M')
         })
     
+    reward = None
+    if random.random() < 0.4:
+        reward_type = random.choices(
+            ['horn', 'note', 'coins'],
+            weights=[0.2, 0.3, 0.5]
+        )[0]
+        
+        if reward_type == 'horn':
+            user.horns = (user.horns or 0) + 1
+            reward = {'type': 'horn', 'amount': 1, 'name': '小喇叭'}
+        elif reward_type == 'note':
+            user.notes = (user.notes or 0) + 1
+            reward = {'type': 'note', 'amount': 1, 'name': '便签'}
+        else:
+            coin_amount = random.randint(5, 10)
+            user.coins = (user.coins or 0) + coin_amount
+            reward = {'type': 'coins', 'amount': coin_amount, 'name': '金币'}
+        
+        db.session.commit()
+    
     return jsonify({
         'message': '恭喜你，打捞成功！',
         'success': True,
+        'reward': reward,
         'bottle': {
             'id': updated_bottle.id,
             'content': updated_bottle.current_content,
@@ -504,6 +602,221 @@ def delete_conversation(conversation_id):
     db.session.commit()
     
     return jsonify({'message': '对话已删除', 'success': True}), 200
+
+
+@app.route('/api/user/info', methods=['GET'])
+@jwt_required()
+def get_user_info():
+    current_user = get_jwt_identity()
+    user_id = current_user['id']
+    
+    user = User.query.get(user_id)
+    
+    return jsonify({
+        'success': True,
+        'user': {
+            'id': user.id,
+            'username': user.username,
+            'coins': user.coins or 0,
+            'horns': user.horns or 0,
+            'notes': user.notes or 0
+        }
+    }), 200
+
+
+@app.route('/api/shop/buy', methods=['POST'])
+@jwt_required()
+def buy_item():
+    current_user = get_jwt_identity()
+    user_id = current_user['id']
+    data = request.get_json()
+    
+    item_type = data.get('item_type')
+    amount = data.get('amount', 1)
+    
+    prices = {
+        'horn': 100,
+        'note': 200
+    }
+    
+    if item_type not in prices:
+        return jsonify({'message': '无效的商品类型', 'success': False}), 400
+    
+    price_per_item = prices[item_type]
+    total_price = price_per_item * amount
+    
+    user = User.query.get(user_id)
+    
+    if (user.coins or 0) < total_price:
+        return jsonify({'message': '金币不足', 'success': False}), 400
+    
+    user.coins = (user.coins or 0) - total_price
+    
+    if item_type == 'horn':
+        user.horns = (user.horns or 0) + amount
+    else:
+        user.notes = (user.notes or 0) + amount
+    
+    db.session.commit()
+    
+    return jsonify({
+        'message': '购买成功',
+        'success': True,
+        'user': {
+            'coins': user.coins,
+            'horns': user.horns,
+            'notes': user.notes
+        }
+    }), 200
+
+
+@app.route('/api/horn/send', methods=['POST'])
+@jwt_required()
+def send_horn():
+    current_user = get_jwt_identity()
+    user_id = current_user['id']
+    data = request.get_json()
+    
+    content = data.get('content', '').strip()
+    
+    if not content:
+        return jsonify({'message': '弹幕内容不能为空', 'success': False}), 400
+    
+    if len(content) > 100:
+        return jsonify({'message': '弹幕内容不能超过100字', 'success': False}), 400
+    
+    user = User.query.get(user_id)
+    
+    if (user.horns or 0) < 1:
+        return jsonify({'message': '小喇叭数量不足', 'success': False}), 400
+    
+    user.horns = (user.horns or 0) - 1
+    
+    bullet = BulletMessage(
+        user_id=user_id,
+        content=content
+    )
+    db.session.add(bullet)
+    db.session.commit()
+    
+    return jsonify({
+        'message': '弹幕发送成功',
+        'success': True,
+        'bullet': {
+            'id': bullet.id,
+            'content': bullet.content,
+            'username': user.username,
+            'created_at': bullet.created_at.strftime('%Y-%m-%d %H:%M')
+        }
+    }), 201
+
+
+@app.route('/api/horn/recent', methods=['GET'])
+@jwt_required()
+def get_recent_horns():
+    since_id = request.args.get('since_id', '0')
+    
+    try:
+        since_id = int(since_id)
+    except:
+        since_id = 0
+    
+    bullets = BulletMessage.query.filter(
+        BulletMessage.id > since_id
+    ).order_by(BulletMessage.created_at.desc()).limit(20).all()
+    
+    result = []
+    for bullet in bullets:
+        user = User.query.get(bullet.user_id)
+        result.append({
+            'id': bullet.id,
+            'content': bullet.content,
+            'username': user.username if user else '未知用户',
+            'created_at': bullet.created_at.strftime('%Y-%m-%d %H:%M')
+        })
+    
+    return jsonify({
+        'success': True,
+        'bullets': result
+    }), 200
+
+
+@app.route('/api/note/send', methods=['POST'])
+@jwt_required()
+def send_note():
+    current_user = get_jwt_identity()
+    user_id = current_user['id']
+    data = request.get_json()
+    
+    content = data.get('content', '').strip()
+    
+    if not content:
+        return jsonify({'message': '便签内容不能为空', 'success': False}), 400
+    
+    if len(content) > 200:
+        return jsonify({'message': '便签内容不能超过200字', 'success': False}), 400
+    
+    user = User.query.get(user_id)
+    
+    if (user.notes or 0) < 1:
+        return jsonify({'message': '便签数量不足', 'success': False}), 400
+    
+    user.notes = (user.notes or 0) - 1
+    
+    note = NoteMessage(
+        user_id=user_id,
+        content=content
+    )
+    db.session.add(note)
+    db.session.commit()
+    
+    return jsonify({
+        'message': '便签发送成功',
+        'success': True,
+        'note': {
+            'id': note.id,
+            'content': note.content,
+            'username': user.username,
+            'created_at': note.created_at.strftime('%Y-%m-%d %H:%M')
+        }
+    }), 201
+
+
+@app.route('/api/note/list', methods=['GET'])
+@jwt_required()
+def get_notes():
+    page = request.args.get('page', '1')
+    page_size = request.args.get('page_size', '20')
+    
+    try:
+        page = int(page)
+        page_size = int(page_size)
+    except:
+        page = 1
+        page_size = 20
+    
+    query = NoteMessage.query.filter_by(is_active=True).order_by(NoteMessage.created_at.desc())
+    
+    total = query.count()
+    notes = query.offset((page - 1) * page_size).limit(page_size).all()
+    
+    result = []
+    for note in notes:
+        user = User.query.get(note.user_id)
+        result.append({
+            'id': note.id,
+            'content': note.content,
+            'username': user.username if user else '未知用户',
+            'created_at': note.created_at.strftime('%Y-%m-%d %H:%M')
+        })
+    
+    return jsonify({
+        'success': True,
+        'notes': result,
+        'total': total,
+        'page': page,
+        'page_size': page_size
+    }), 200
 
 
 with app.app_context():

@@ -111,5 +111,38 @@ export default {
   async deleteConversation(conversationId: number) {
     const response = await instance.post(`/conversations/${conversationId}/delete`)
     return response.data
+  },
+
+  async getUserInfo() {
+    const response = await instance.get('/user/info')
+    return response.data
+  },
+
+  async buyItem(itemType: string, amount: number = 1) {
+    const response = await instance.post('/shop/buy', {
+      item_type: itemType,
+      amount
+    })
+    return response.data
+  },
+
+  async sendHorn(content: string) {
+    const response = await instance.post('/horn/send', { content })
+    return response.data
+  },
+
+  async getRecentHorns(sinceId: number = 0) {
+    const response = await instance.get(`/horn/recent?since_id=${sinceId}`)
+    return response.data
+  },
+
+  async sendNote(content: string) {
+    const response = await instance.post('/note/send', { content })
+    return response.data
+  },
+
+  async getNotes(page: number = 1, pageSize: number = 20) {
+    const response = await instance.get(`/note/list?page=${page}&page_size=${pageSize}`)
+    return response.data
   }
 }
