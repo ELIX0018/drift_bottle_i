@@ -231,9 +231,8 @@
           </div>
         </div>
       </div>
-    </main>
 
-    <div v-if="showNoteBar" class="note-bar">
+      <div v-if="showNoteBar" class="note-bar">
       <div class="note-bar-header">
         <h3 class="note-bar-title">📝 便签墙</h3>
         <button class="btn btn-small btn-refresh" @click="loadNotes">
@@ -259,6 +258,7 @@
         </div>
       </div>
     </div>
+    </main>
 
     <div v-if="showHornModal" class="modal-overlay" @click.self="showHornModal = false">
       <div class="modal-content">
@@ -1475,9 +1475,7 @@ async function executeDeleteConversation() {
 .note-bar {
   background: linear-gradient(135deg, #fff9e6 0%, #fff3cd 100%);
   border-radius: 16px;
-  margin: 0 auto 20px;
-  max-width: 1200px;
-  width: calc(100% - 40px);
+  margin-top: 32px;
   box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
 }
 

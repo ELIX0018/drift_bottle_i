@@ -174,6 +174,17 @@ def throw_bottle():
     return jsonify({'message': '漂流瓶已扔出', 'bottle_id': bottle.id}), 201
 
 
+def increment_fish_count(user, now):
+    if user.last_fish_time:
+        time_diff = now - user.last_fish_time
+        if time_diff >= timedelta(minutes=FISH_LIMIT_MINUTES):
+            user.fish_count_in_window = 0
+    
+    user.last_fish_time = now
+    user.fish_count_in_window = (user.fish_count_in_window or 0) + 1
+    db.session.commit()
+
+
 @app.route('/api/fish', methods=['GET'])
 @jwt_required()
 def fish_bottle():
@@ -186,19 +197,13 @@ def fish_bottle():
     if user.last_fish_time:
         time_diff = now - user.last_fish_time
         if time_diff < timedelta(minutes=FISH_LIMIT_MINUTES):
-            if user.fish_count_in_window >= FISH_LIMIT_COUNT:
+            if (user.fish_count_in_window or 0) >= FISH_LIMIT_COUNT:
                 remaining_seconds = int(FISH_LIMIT_MINUTES * 60 - time_diff.total_seconds())
                 return jsonify({
                     'message': f'打捞过于频繁，请等待 {remaining_seconds} 秒后再试',
                     'success': False,
                     'retry_after': remaining_seconds
                 }), 200
-        else:
-            user.fish_count_in_window = 0
-    
-    user.last_fish_time = now
-    user.fish_count_in_window = (user.fish_count_in_window or 0) + 1
-    db.session.commit()
 
     if random.random() < 0.5:
         reward = None
@@ -219,7 +224,7 @@ def fish_bottle():
                 user.coins = (user.coins or 0) + coin_amount
                 reward = {'type': 'coins', 'amount': coin_amount, 'name': '金币'}
             
-            db.session.commit()
+            increment_fish_count(user, now)
         
         return jsonify({
             'message': '很遗憾，打捞失败了，再试一次吧！',
@@ -250,7 +255,7 @@ def fish_bottle():
                 user.coins = (user.coins or 0) + coin_amount
                 reward = {'type': 'coins', 'amount': coin_amount, 'name': '金币'}
             
-            db.session.commit()
+            increment_fish_count(user, now)
         
         return jsonify({
             'message': '海里暂时没有漂流瓶，再等等吧！',
@@ -272,7 +277,7 @@ def fish_bottle():
     if rows_updated == 0:
         return jsonify({'message': '瓶子被别人抢先捞走了，再试一次吧！', 'success': False}), 200
     
-    db.session.commit()
+    increment_fish_count(user, now)
 
     updated_bottle = Bottle.query.get(bottle.id)
     
