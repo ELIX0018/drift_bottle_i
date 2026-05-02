@@ -7,6 +7,7 @@ import random
 import os
 import logging
 from datetime import datetime, timedelta
+from sqlalchemy import inspect
 
 logging.basicConfig(level=logging.DEBUG)
 logger = logging.getLogger(__name__)
@@ -819,8 +820,48 @@ def get_notes():
     }), 200
 
 
-with app.app_context():
+def migrate_database():
+    inspector = inspect(db.engine)
+    existing_tables = inspector.get_table_names()
+    
     db.create_all()
+    
+    if 'user' in existing_tables:
+        columns = [col['name'] for col in inspector.get_columns('user')]
+        
+        with db.engine.connect() as conn:
+            if 'fish_count_in_window' not in columns:
+                try:
+                    conn.execute(db.text('ALTER TABLE user ADD COLUMN fish_count_in_window INTEGER DEFAULT 0'))
+                    logger.info("Added column: user.fish_count_in_window")
+                except Exception as e:
+                    logger.warning(f"Could not add fish_count_in_window column: {e}")
+            
+            if 'coins' not in columns:
+                try:
+                    conn.execute(db.text('ALTER TABLE user ADD COLUMN coins INTEGER DEFAULT 0'))
+                    logger.info("Added column: user.coins")
+                except Exception as e:
+                    logger.warning(f"Could not add coins column: {e}")
+            
+            if 'horns' not in columns:
+                try:
+                    conn.execute(db.text('ALTER TABLE user ADD COLUMN horns INTEGER DEFAULT 0'))
+                    logger.info("Added column: user.horns")
+                except Exception as e:
+                    logger.warning(f"Could not add horns column: {e}")
+            
+            if 'notes' not in columns:
+                try:
+                    conn.execute(db.text('ALTER TABLE user ADD COLUMN notes INTEGER DEFAULT 0'))
+                    logger.info("Added column: user.notes")
+                except Exception as e:
+                    logger.warning(f"Could not add notes column: {e}")
+            
+            conn.commit()
+
+with app.app_context():
+    migrate_database()
 
 if __name__ == '__main__':
     app.run(debug=True, port=5000)
